@@ -108,6 +108,7 @@ export function ProductCard({ product, isPurchased = false, onPurchaseSuccess }:
         },
         body: JSON.stringify({
           productId: product.id,
+          planId: selectedPlanId,
           amount: amount * 100, // Convert to paise
           currency: 'INR',
           productName: product.title,

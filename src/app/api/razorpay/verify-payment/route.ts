@@ -74,10 +74,9 @@ export async function POST(request: Request) {
         where: { id: payment.purchaseId },
         data: {
           status: 'COMPLETED',
-          expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) // 30 days from now
         }
       })] : []),
-      
+
       // Update the payment status
       prisma.payment.update({
         where: { id: payment.id },

@@ -121,11 +121,12 @@ export function PaymentSection({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           productId: product.id,
+          planId: selectedPlanId,
           amount: amountInPaise,
           currency: 'INR',
           productName: product.title,
-          productDescription: selectedPlan 
-            ? `${product.title} - ${selectedPlan.name} Plan` 
+          productDescription: selectedPlan
+            ? `${product.title} - ${selectedPlan.name} Plan`
             : product.description || product.title,
         }),
       });

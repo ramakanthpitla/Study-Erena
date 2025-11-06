@@ -47,41 +47,80 @@ export async function POST(request: Request) {
       );
     }
     
-    const { productId } = requestBody;
+    const { productId, planId } = requestBody;
     if (!productId) {
       console.error('No productId provided in request');
       return NextResponse.json(
-        { 
+        {
           error: 'Product ID is required',
           code: 'PRODUCT_ID_REQUIRED',
-          receivedData: requestBody 
+          receivedData: requestBody
         },
         { status: 400 }
       );
     }
 
-    // Get product details
+    // Get product details with pricing
     console.log(`Fetching product with ID: ${productId}`);
     const product = await prisma.product.findUnique({
       where: { id: productId },
+      include: {
+        pricing: {
+          where: { isActive: true }
+        }
+      }
     });
 
     if (!product) {
       console.error(`Product not found with ID: ${productId}`);
       return NextResponse.json(
-        { 
+        {
           error: 'Product not found',
           code: 'PRODUCT_NOT_FOUND',
-          productId 
+          productId
         },
         { status: 404 }
       );
     }
-    
+
+    // Get the pricing plan
+    let pricingPlan = null;
+    if (planId) {
+      pricingPlan = product.pricing.find(p => p.id === planId);
+      if (!pricingPlan) {
+        console.error(`Pricing plan not found with ID: ${planId}`);
+        return NextResponse.json(
+          {
+            error: 'Pricing plan not found',
+            code: 'PLAN_NOT_FOUND',
+            planId
+          },
+          { status: 404 }
+        );
+      }
+    } else if (product.pricing.length > 0) {
+      pricingPlan = product.pricing[0];
+    }
+
+    if (!pricingPlan) {
+      console.error('No pricing plan available for this product');
+      return NextResponse.json(
+        {
+          error: 'No pricing plan available',
+          code: 'NO_PRICING_PLAN',
+          productId
+        },
+        { status: 400 }
+      );
+    }
+
     console.log('Found product:', JSON.stringify({
       id: product.id,
       title: product.title,
-      price: product.price,
+      planId: pricingPlan.id,
+      planName: pricingPlan.name,
+      price: pricingPlan.price,
+      duration: pricingPlan.duration,
       type: product.type
     }, null, 2));
 
@@ -99,7 +138,7 @@ export async function POST(request: Request) {
     if (existingPurchase) {
       console.log('User already has an active purchase for this product');
       return NextResponse.json(
-        { 
+        {
           error: 'You already have access to this product',
           code: 'ALREADY_PURCHASED',
           purchaseId: existingPurchase.id
@@ -108,31 +147,30 @@ export async function POST(request: Request) {
       );
     }
 
-    // Validate product price
-    const amount = Number(product.price);
+    // Validate pricing plan price
+    const amount = Number(pricingPlan.price);
     if (isNaN(amount) || amount <= 0) {
-      console.error('Invalid product price:', product.price);
+      console.error('Invalid pricing plan price:', pricingPlan.price);
       return NextResponse.json(
-        { 
-          error: 'Invalid product price',
+        {
+          error: 'Invalid pricing plan price',
           code: 'INVALID_PRICE',
-          price: product.price
+          price: pricingPlan.price
         },
         { status: 400 }
       );
     }
 
-    // Validate product duration
-    const defaultDurationDays = 30; // Default to 30 days if duration is not provided
-    const durationInDays = Number(product.duration) || defaultDurationDays;
-    
+    // Validate pricing plan duration
+    const durationInDays = Number(pricingPlan.duration);
+
     if (isNaN(durationInDays) || durationInDays <= 0) {
-      console.error('Invalid product duration:', product.duration);
+      console.error('Invalid pricing plan duration:', pricingPlan.duration);
       return NextResponse.json(
-        { 
-          error: 'Invalid product duration',
+        {
+          error: 'Invalid pricing plan duration',
           code: 'INVALID_DURATION',
-          duration: product.duration
+          duration: pricingPlan.duration
         },
         { status: 400 }
       );
@@ -145,6 +183,7 @@ export async function POST(request: Request) {
     console.log('Creating purchase with:', {
       userId: session.user.id,
       productId: product.id,
+      productPricingId: pricingPlan.id,
       amount,
       durationInDays,
       expiresAt
@@ -155,7 +194,8 @@ export async function POST(request: Request) {
       data: {
         userId: session.user.id,
         productId: product.id,
-        amount: amount, // Ensure amount is a valid number
+        productPricingId: pricingPlan.id,
+        amount: amount,
         status: 'PENDING',
         expiresAt: expiresAt,
       },
@@ -163,16 +203,16 @@ export async function POST(request: Request) {
 
     // Create Razorpay order
     console.log('Creating Razorpay order...');
-    
+
     // Ensure price is a valid number
-    const amountInPaise = Math.round(Number(product.price) * 100);
+    const amountInPaise = Math.round(Number(pricingPlan.price) * 100);
     if (isNaN(amountInPaise) || amountInPaise <= 0) {
-      console.error('Invalid product price:', product.price);
+      console.error('Invalid pricing plan price:', pricingPlan.price);
       return NextResponse.json(
-        { 
-          error: 'Invalid product price',
+        {
+          error: 'Invalid pricing plan price',
           code: 'INVALID_PRICE',
-          price: product.price
+          price: pricingPlan.price
         },
         { status: 400 }
       );
